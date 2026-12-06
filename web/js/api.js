@@ -1,4 +1,4 @@
-import { state } from "./state.js?v=20261118c";
+import { state } from "./state.js?v=20261205a";
 
 const base = "/api";
 

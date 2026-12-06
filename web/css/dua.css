@@ -469,6 +469,14 @@ body {
   min-height: 1.62em;
 }
 
+/* an armed entry-boundary merge: the paragraph that would be merged away takes
+   the same garnet the pictures and the trash use — first press arms, second
+   commits, anything else disarms */
+.entry.editing p.armed:not(.e-media) {
+  background-color: rgba(140, 46, 46, 0.07);
+  box-shadow: 0 0 0 1px rgba(140, 46, 46, 0.45);
+}
+
 .entry.editing p { text-align: left; hyphens: none; }
 
 .book .face.editing-page { background-color: var(--paper-edit); }
@@ -685,6 +693,17 @@ body {
 #index-close { padding: 8px 12px; color: var(--ink-faint); }
 #index-go-btn:hover,
 #index-new:hover { border-color: var(--accent); color: var(--accent); }
+
+/* the build stamp: faint enough to stay out of the way, there so a stale tab
+   can be told apart from a fresh one without a debugger */
+#index-build {
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+  opacity: 0.55;
+  margin-left: 2px;
+}
 
 #index-go {
   flex-wrap: wrap;

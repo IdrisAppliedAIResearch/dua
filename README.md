@@ -43,14 +43,19 @@ repository offers for use.)
 
 - Click the cover (or Enter) to open the book.
 - Read: click a page's outer half, or → / Space / ←.
-- Write: open **Index** and press the **+**, click the **+** on the blank
-  last page, or press n. The newest entry always sits at the very end of the
-  book. **Enter** creates a blank-line gap; **Shift+Enter** breaks the line
-  without one; Backspace at a line's start joins it to the previous one.
-- Edit: double-click an entry, or hover and click the margin pencil. Editing
-  stays on the page you opened: tap a half of the screen to turn pages while
-  editing, and text you type that spills past a page bottom flows onto the
-  next page live — keep writing across pages without saving first.
+- Write: the book is one note — open it anywhere and type. **Enter** creates a
+  blank-line gap; **Shift+Enter** breaks the line without one; Backspace at a
+  paragraph's start joins it to the one above, and at an entry boundary it
+  merges the entry below into the one above (first press arms, second commits).
+  A dated entry still starts with **+** in the Index bar, the seal on the blank
+  last page, or **n** — and an empty one is simply discarded by Backspace, the
+  way Notes drops an empty note.
+- Edit: double-click the book, or hover and click the margin pencil (tap the
+  pencil on a phone). The whole book becomes editable where you stand: tap a
+  half of the screen's margins to turn pages while editing, tap the text to
+  move the caret, and text you type that spills past a page bottom flows onto
+  the next page live — keep writing across pages and entries without saving
+  first.
 - The icons that appear while editing: ✓ save · ✕ cancel · trash deletes
   (click it twice — first click arms it).
 - Close: Esc or Home, or click the desk beside the book.

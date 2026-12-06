@@ -1,9 +1,9 @@
-import { state } from "./state.js?v=20261118c";
-import { api } from "./api.js?v=20261118c";
-import { computePages, onMediaAspects } from "./layout.js?v=20261118c";
-import { book } from "./book.js?v=20261118c";
-import { editor } from "./editor.js?v=20261118c";
-import { indexPanel } from "./index.js?v=20261118c";
+import { state } from "./state.js?v=20261205a";
+import { api } from "./api.js?v=20261205a";
+import { computePages, onMediaAspects } from "./layout.js?v=20261205a";
+import { book } from "./book.js?v=20261205a";
+import { editor } from "./editor.js?v=20261205a";
+import { indexPanel } from "./index.js?v=20261205a";
 
 const offlineEl = document.getElementById("offline");
 const stage = document.getElementById("stage");
@@ -71,16 +71,32 @@ stage.addEventListener("click", async (e) => {
     return;
   }
   if (state.editing) {
+    if (e.target.closest(".icon-rail")) return;
+    // a stray click disarms whatever is armed — the trash, a picture, an
+    // armed entry-boundary merge — before anything else gives way
     const armed = book.el.querySelector(".icon-rail button.armed");
-    if (armed && !e.target.closest(".icon-rail")) {
+    if (armed) {
       armed.classList.remove("armed");
       return;
     }
-    if (e.target.closest(".icon-rail") || e.target.closest(".entry.editing")) return;
-    // tapping away from the edited text flips the book (same 50/50 zones as
-    // reading): a multi-page entry is edited where the author stands; saving
-    // and finishing happen on the per-page rails. The book never closes under
-    // an open edit — the first spread is the back stop.
+    if (editor.disarm()) return;
+    // taps inside the text column place the caret, never turn: on text the
+    // browser does it natively, on the empty paper below the face's last
+    // words the caret goes to the end — the Notes gesture
+    const bodyEl = e.target.closest(".page-body");
+    if (bodyEl) {
+      if (e.target.closest("[contenteditable]")) return;
+      const paras = [...bodyEl.querySelectorAll(".entry p")].filter(
+        (p) => !p.classList.contains("e-media"),
+      );
+      if (paras.length) {
+        const last = paras[paras.length - 1];
+        editor.setCaretIn(last, editor.paraText(last).length);
+      }
+      return;
+    }
+    // tapping the face margins (outside the text column) flips the book, same
+    // 50/50 zones as reading; the caret follows to the page it lands on
     const dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
     if (dir < 0 && state.spread <= 1) return;
     if (book.turn(dir)) editor.focusSpread();
@@ -91,12 +107,12 @@ stage.addEventListener("click", async (e) => {
       openBook();
       await waitBookIdle();
     }
-    editor.enter(null);
+    editor.enter({ draft: true });
     return;
   }
   const pencil = e.target.closest(".pencil");
   if (pencil) {
-    editor.enter(Number(pencil.dataset.id));
+    editor.enter({});
     return;
   }
   const cover = e.target.closest(".cover");
@@ -125,14 +141,13 @@ stage.addEventListener("dblclick", async (e) => {
   if (state.editing) return;
   if (lastTap.type !== "mouse") return; // touch devices edit via the pencil
   if (!lastTap.id) return;
-  const id = lastTap.id;
   const deadline = Date.now() + 2500;
   while (book.busy && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 120));
   }
   if (book.busy) return;
   if (typeof lastTap.s === "number" && state.spread !== lastTap.s) book.gotoInstant(lastTap.s);
-  editor.enter(id);
+  editor.enter({});
 });
 
 document.addEventListener("keydown", (e) => {
@@ -146,9 +161,7 @@ document.addEventListener("keydown", (e) => {
       return;
     }
     if (e.key === "Escape") {
-      const armed = book.el.querySelector(".icon-rail button.armed");
-      if (armed) armed.classList.remove("armed");
-      else editor.cancel();
+      if (!editor.disarm()) editor.cancel();
       return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key === "ArrowRight" && book.turn(1)) editor.focusSpread();
@@ -185,13 +198,10 @@ document.addEventListener("keydown", (e) => {
     book.close();
   } else if (k === "n" || k === "N") {
     editor.suppressChar = true;
-    editor.enter(null);
+    editor.enter({ draft: true });
   } else if (k === "e" || k === "E") {
-    const ids = book.entriesOnSpread();
-    if (ids.length) {
-      editor.suppressChar = true;
-      editor.enter(ids[0]);
-    }
+    editor.suppressChar = true;
+    editor.enter({});
   } else if (k === "i" || k === "I") {
     indexPanel.toggle();
   }
