@@ -30,36 +30,48 @@ The complete state machine of a session. Nothing outside this document is user-v
   fast travel, ✕ to close, and a **+** button that opens a draft at the very
   end of the book.
 
-### EDIT (exactly one entry at a time)
+### EDIT (the whole book is one note)
 - The book does NOT jump: editing starts on the page the author is standing
-  on, and the caret lands at the end of that page's last paragraph. A
-  multi-page entry is edited page by page, wherever the author is.
+  on, and the caret lands at the end of that page's last words. The whole book
+  becomes editable at once — every entry's paragraphs, every page — so writing
+  flows across entries and pages like a Notes app; there are no per-entry boxes.
   (Double-click first turns the page, so the pair's pre-click spread is
-  restored before the editor opens.) That entry becomes editable in place
-  (same typography, paper darkens a hair to signal it).
-- Icon rail fades in, bottom-outer corner of the edited page (top-outer corner
-  and larger on touch devices, where the keyboard covers the page bottom) —
-  icons only, on every page the edited entry occupies:
-  - ✓ **save** — POST (new) or PUT (existing); relayout; stay where the author
-    stands; return to VIEW
-  - ✕ **cancel** — revert to last saved snapshot; return to VIEW
-  - 🗑 **delete** — click arms the icon (it inverts); click again commits DELETE,
-    leaf turns back; a stray click anywhere or `Esc` disarms first
+  restored before the editor opens.) The paper darkens a hair to signal it, and
+  only the paragraph holding the caret is tinted.
+- Icon rail fades in on the page under the caret (top-outer corner and larger
+  on touch devices, where the keyboard covers the page bottom) — icons only:
+  - ✓ **save** — POST new / PUT changed / DELETE absorbed; relayout; stay where
+    the author stands; return to VIEW. Entries nobody touched are never re-sent.
+  - ✕ **cancel** — revert to the snapshot taken at enter; return to VIEW
+  - 🗑 **delete** — click arms the icon (it inverts); click again commits DELETE
+    of the entry the caret stands in; a stray click anywhere or `Esc` disarms first
+- The Notes keys, everywhere in the book: **Enter** breaks a paragraph at the
+  caret · **Backspace** at a paragraph start joins it to the one above — across
+  pages as readily as within one, because the page break is visual · at an
+  **entry boundary** the same press merges the lower entry into the one above —
+  a saved entry arms first (garnet), the second press commits, and the save
+  writes the merged words into one entry and deletes the absorbed one · an
+  **empty draft** (+ / seal / `n`) is discarded by Backspace at its start, the
+  way Notes drops an empty note — it never reaches the server. Deletes are
+  decided after the browser has had its say (mid-word = the browser's delete; a
+  press that changes nothing at a block edge = the Notes behavior), so the key
+  never freezes on any browser.
 - Typing: plain text; blank line = new paragraph; a dated entry's date line is also editable
   (click on it) so a late entry can be backdated; undated entries show no date line.
-- `Ctrl/Cmd+S` save · `Esc` cancel · while editing, a tap on the screen's
-  left/right halves turns the page (the caret follows to the edited entry's
-  page on screen; the book never closes out from under an edit) — so an entry
-  can be continued across pages without leaving edit. `Ctrl+←/→` turns too.
+- `Ctrl/Cmd+S` save · `Esc` disarms first, then cancels · while editing, a tap on
+  the face margins (outside the text column) turns the page and the caret follows;
+  a tap inside the text column places the caret — on empty paper below the face's
+  last words it goes to the end. `Ctrl+←/→` turns too.
 - Growing text re-paginates LIVE while editing: after a short typing pause,
-  anything that spills past a page's bottom moves onto the entry's next page
-  (new pages are created when the entry runs out), and the book flips to keep
-  the writing on screen. No save cycle is needed just to keep writing; the
-  words themselves are never altered, only placed.
+  anything that spills past a page's bottom moves onto the next page (new pages
+  are created when the book runs out), and the book flips to keep the writing on
+  screen. No save cycle is needed just to keep writing; the words themselves are
+  never altered, only placed.
 
 ### Transitions
 ```
-CLOSED ↔ VIEW; VIEW → EDIT(x) → VIEW; VIEW → EDIT(new draft) → VIEW (first save persists)
+CLOSED ↔ VIEW; VIEW → EDIT(book) → VIEW; VIEW → EDIT(new draft) → VIEW
+(first save persists; an empty draft never does)
 ```
 There is no other mode, panel, dialog, toast or modal. Confirmations are
 icon-state changes, never popups.

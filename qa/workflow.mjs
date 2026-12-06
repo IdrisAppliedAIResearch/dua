@@ -264,7 +264,7 @@ try {
   // earlier dormant face, and center() would click that one's rect
   await cdp.dblClickSel(`.face.cur-right .entry[data-id="${editId}"]`);
   assert(
-    await cdp.waitFor(`window.__dua.state.editing === ${editId}`),
+    await cdp.waitFor(`window.__dua.state.editing !== null`),
     "double-click edits entry"
   );
   await sleep(1400);
@@ -290,7 +290,7 @@ try {
   // and that double gap survives the save
   await cdp.dblClickSel(`.face.cur-right .entry[data-id="${editId}"]`);
   assert(
-    await cdp.waitFor(`window.__dua.state.editing === ${editId}`),
+    await cdp.waitFor(`window.__dua.state.editing !== null`),
     "re-edit opens for the blank-line test"
   );
   await sleep(1400);
@@ -328,7 +328,7 @@ try {
   // sections (Notes behavior) instead of hitting the island edge and dying
   await cdp.dblClickSel(`.face.cur-right .entry[data-id="${editId}"]`);
   assert(
-    await cdp.waitFor(`window.__dua.state.editing === ${editId}`),
+    await cdp.waitFor(`window.__dua.state.editing !== null`),
     "re-edit opens for the boundary-merge test"
   );
   await sleep(1400);
@@ -389,7 +389,7 @@ try {
   // author's Notes gap, live and persistent
   await cdp.dblClickSel(`.face.cur-right .entry[data-id="${editId}"]`);
   assert(
-    await cdp.waitFor(`window.__dua.state.editing === ${editId}`),
+    await cdp.waitFor(`window.__dua.state.editing !== null`),
     "re-edit opens for the Enter-split test"
   );
   await sleep(1400);
@@ -630,7 +630,7 @@ try {
   })()`);
   assert(pencilBox !== null, "pencil is visible on the second page");
   await cdp.click(pencilBox.x, pencilBox.y);
-  assert(await cdp.waitFor(`window.__dua.state.editing === ${longId}`), "pencil on page two opens the editor");
+  assert(await cdp.waitFor(`window.__dua.state.editing !== null`), "pencil on page two opens the editor");
   assert(
     await cdp.eval(`window.__dua.state.spread === ${s2}`),
     "edit mode stays on the page being edited (no jump to the first page)"
@@ -644,7 +644,7 @@ try {
     expression: `document.execCommand('insertText', false, " continuation typed on the second page")`,
   });
   await sleep(900);
-  assert(await cdp.eval(`window.__dua.state.editing === ${longId}`), "the live reflow keeps the edit open");
+  assert(await cdp.eval(`window.__dua.state.editing !== null`), "the live reflow keeps the edit open");
   assert(
     await cdp.eval(`(() => { const arts = [...document.querySelectorAll('.entry[data-id="${longId}"]')]; return arts[arts.length - 1].innerText.includes("second page"); })()`),
     "the overflow reflows onto the entry's next page while still editing"
@@ -679,7 +679,7 @@ try {
     await cdp.eval(`window.__dua.state.spread === ${sLive} + 1`),
     "right-half tap flips the book while editing"
   );
-  assert(await cdp.eval(`window.__dua.state.editing === ${longId}`), "the edit session survives the flip");
+  assert(await cdp.eval(`window.__dua.state.editing !== null`), "the edit session survives the flip");
   await cdp.shot("qa/shots/12-mobile-edit-flipped.png");
   await cdp.click(10, 400);
   await sleep(950);
@@ -715,7 +715,7 @@ try {
   })()`);
   assert(pen !== null, "pencil visible on the seam entry (phone)");
   await cdp.click(pen.x, pen.y);
-  assert(await cdp.waitFor(`window.__dua.state.editing === ${seamId}`), "pencil opens the edit on phone");
+  assert(await cdp.waitFor(`window.__dua.state.editing !== null`), "pencil opens the edit on phone");
   await sleep(1200);
   await cdp.waitIdle();
   const parked = await cdp.eval(`(() => {
@@ -765,7 +765,7 @@ try {
   })()`);
   assert(pen2 !== null, "pencil visible again on the seam entry");
   await cdp.click(pen2.x, pen2.y);
-  assert(await cdp.waitFor(`window.__dua.state.editing === ${seamId}`), "pencil re-opens the seam edit (phone)");
+  assert(await cdp.waitFor(`window.__dua.state.editing !== null`), "pencil re-opens the seam edit (phone)");
   await sleep(1200);
   await cdp.waitIdle();
   const atThree = await cdp.eval(`(() => {
@@ -828,7 +828,7 @@ try {
   const seamCount = await cdp.eval(
     `(() => {
       const D = window.__dua;
-      D.editor.enter(${ghostId});
+      D.editor.enter({});
       return {
         paragraphs: document.querySelectorAll('.entry[data-id="${ghostId}"] p').length,
         seams: document.querySelectorAll('.entry[data-id="${ghostId}"] [data-cont]').length,
@@ -909,7 +909,7 @@ try {
       })()`
     );
   await centreOf(1);
-  await cdp.eval(`window.__dua.editor.enter(${picId})`);
+  await cdp.eval(`window.__dua.editor.enter({})`);
   await cdp.waitIdle();
   const spot = await centreOf(1);
   assert(spot !== null, "the run of pictures can be brought on screen");
@@ -939,6 +939,281 @@ try {
     picSaved === "text before the pictures\n\nmedia/p1.png\n\nmedia/p3.png\n\ntext after the pictures",
     `removing one picture out of a run stores exactly its own line gone (${JSON.stringify(picSaved)})`
   );
+
+  // --- the rebuilt model: the book is one note -----------------------------
+  // The + draft is not a box: Backspace at the start of an empty draft
+  // discards it, the way Notes drops an empty note, and the server never sees
+  // it. Entries are not boxes either: Backspace at an entry boundary arms the
+  // merge (a stray press never eats a chapter), the second press merges the
+  // lower entry into the flow above, and the save PUTs the merged words and
+  // DELETEs the absorbed entry — both halves verbatim.
+  const beforeDraft = await count();
+  await cdp.key("n");
+  assert(
+    await cdp.waitFor("window.__dua.state.editing !== null"),
+    "n opens a draft (rebuilt model)"
+  );
+  await sleep(700);
+  await cdp.waitIdle();
+  await cdp.key("Backspace");
+  await sleep(500);
+  await cdp.waitIdle();
+  assert(
+    await cdp.eval("window.__dua.state.editing === null"),
+    "Backspace on the empty draft leaves edit mode"
+  );
+  assert(
+    (await cdp.eval("window.__dua.state.entries.filter(e => e.draft).length")) === 0 &&
+      (await count()) === beforeDraft,
+    "the empty draft is gone and the server never saw it"
+  );
+
+  const mkEntry = (date, body) =>
+    cdp.eval(
+      `fetch('/api/entries', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ date: '${date}', title: '', name: '', body: ${JSON.stringify(body)} }) })
+        .then(r => r.json()).then(e => e.id)`
+    );
+  const upperId = await mkEntry("2099-03-01", "The upper chapter stays.");
+  const lowerId = await mkEntry("2099-03-02", "The lower chapter goes away.");
+  await cdp.eval(`(async () => {
+    const D = window.__dua;
+    D.state.entries = await (await fetch('/api/entries')).json();
+    D.rerender();
+    while (D.book.busy) await new Promise((r) => setTimeout(r, 60));
+  })()`);
+  await sleep(400);
+  await cdp.eval(`window.__dua.book.gotoEntry(${lowerId})`);
+  await sleep(400);
+  await cdp.waitIdle();
+  await cdp.key("e");
+  await sleep(500);
+  await cdp.waitIdle();
+  const parkedLower = await cdp.eval(`(() => {
+    const arts = [...document.querySelectorAll('.entry[data-id="${lowerId}"]')];
+    if (!arts.length) return "no-article";
+    const p = arts[0].querySelector('p');
+    if (!p) return "no-para";
+    p.focus();
+    const r = document.createRange();
+    const n = p.firstChild || p;
+    r.setStart(n.nodeType === 3 ? n : p, 0);
+    r.collapse(true);
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    return document.activeElement === p && s.isCollapsed;
+  })()`);
+  assert(parkedLower === true, `caret parked at the start of the lower entry (${parkedLower})`);
+  await cdp.key("Backspace");
+  await sleep(300);
+  assert(
+    await cdp.eval(
+      `window.__dua.editor.armedMerge === ${lowerId} && !!document.querySelector('p.armed')`
+    ),
+    "first Backspace at the boundary arms the merge (nothing is eaten yet)"
+  );
+  await cdp.shot("qa/shots/18-merge-armed.png");
+  await cdp.key("Backspace");
+  await sleep(600);
+  await cdp.waitIdle();
+  assert(
+    await cdp.eval(
+      `!document.querySelector('.entry[data-id="${lowerId}"]') && window.__dua.state.entries.every(e => e.id !== ${lowerId})`
+    ),
+    "second press merges the lower entry into the flow above"
+  );
+  await cdp.key("s", { modifiers: 2, text: "s" });
+  assert(await cdp.waitFor("window.__dua.state.editing === null"), "merge save returns to view");
+  await cdp.waitIdle();
+  const mergedBody = await cdp.eval(
+    `fetch('/api/entries').then(r=>r.json()).then(a=>a.find(e=>e.id===${upperId}).body)`
+  );
+  assert(
+    mergedBody === "The upper chapter stays.\n\nThe lower chapter goes away.",
+    `the merged words persist verbatim in one entry (${JSON.stringify(mergedBody)})`
+  );
+  const lowerGone = await cdp.eval(
+    `fetch('/api/entries').then(r=>r.json()).then(a=>!a.some(e=>e.id===${lowerId}))`
+  );
+  assert(lowerGone, "the absorbed entry is deleted from the server");
+  // clean up the merge fixture
+  await cdp.eval(`fetch('/api/entries/${upperId}', { method: 'DELETE' })`);
+  await cdp.eval(`(async () => {
+    const D = window.__dua;
+    D.state.entries = await (await fetch('/api/entries')).json();
+    D.rerender();
+  })()`);
+  await sleep(300);
+
+  // --- one long note: the page break is visual, not a wall ------------------
+  // A single entry flows across pages. Backspace at the start of a paragraph
+  // that merely begins a new page joins it to the paragraph above (the old
+  // code treated the page turn as an entry boundary and died). And a press in
+  // the middle of words — even inside a paragraph that continues across a
+  // page — deletes a letter like any note app (the old seam guard swallowed
+  // every delete inside a continuation paragraph).
+  const flowBody = "alpha ".repeat(900) + "\n\n" + "beta ".repeat(300) + "\n\n" + "gamma tail.";
+  const flowId = await cdp.eval(
+    `fetch('/api/entries', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ date: null, title: '', name: '', body: ${JSON.stringify(flowBody)} }) })
+      .then(r => r.json()).then(e => e.id)`
+  );
+  await cdp.eval(`(async () => {
+    const D = window.__dua;
+    D.state.entries = await (await fetch('/api/entries')).json();
+    D.rerender();
+    while (D.book.busy) await new Promise((r) => setTimeout(r, 60));
+  })()`);
+  await sleep(500);
+  await cdp.waitIdle();
+  const pageStart = await cdp.eval(`(() => {
+    const D = window.__dua;
+    const arts = [...document.querySelectorAll('.entry[data-id="${flowId}"]')];
+    const seen = [];
+    for (const l of D.book.leaves) { seen.push(l.front, l.back); }
+    let firstPara = null;
+    for (const face of seen) {
+      if (!face || !face.classList.contains('page')) continue;
+      const ps = [...face.querySelectorAll('.entry[data-id="${flowId}"] p')];
+      if (!ps.length) continue;
+      const p = ps[0];
+      if (firstPara === null) { firstPara = p; continue; }   // the entry's own start
+      if (p.dataset.cont === undefined) return { ok: true, text: D.editor.paraText(p) };
+    }
+    return { ok: false };
+  })()`);
+  assert(pageStart.ok, "the flowing entry has a paragraph that starts a new page");
+  const midCont = await cdp.eval(`(() => {
+    const D = window.__dua;
+    const ps = [...document.querySelectorAll('.entry[data-id="${flowId}"] p')];
+    const p = ps.find((x) => x.dataset.cont !== undefined && D.editor.paraText(x).length > 20);
+    if (!p) return null;
+    return D.editor.paraText(p);
+  })()`);
+  assert(midCont !== null, "the flowing entry has a paragraph continuing across a page");
+
+  // enter edit where the author stands, then merge across the page turn
+  await cdp.eval(`(() => { const i = window.__dua.book.faceIndexWithEntry(${flowId}); if (i >= 0) window.__dua.book.gotoInstant(Math.ceil(i / 2)); })()`);
+  await sleep(400);
+  await cdp.waitIdle();
+  await cdp.key("e");
+  await sleep(600);
+  await cdp.waitIdle();
+  const beforeMerge = await cdp.eval(
+    `(() => { const e = window.__dua.state.entries.find(x => x.id === ${flowId});
+       return { paras: document.querySelectorAll('.entry[data-id="${flowId}"] p').length, len: e.body.length }; })()`
+  );
+  const parkedPageStart = await cdp.eval(`(() => {
+    const D = window.__dua;
+    const seen = [];
+    for (const l of D.book.leaves) { seen.push(l.front, l.back); }
+    let firstPara = null;
+    let lastPara = null;
+    for (const face of seen) {
+      if (!face || !face.classList.contains('page')) continue;
+      const ps = [...face.querySelectorAll('.entry[data-id="${flowId}"] p')];
+      if (!ps.length) continue;
+      if (firstPara === null) { firstPara = ps[0]; lastPara = ps[ps.length - 1]; continue; }
+      const p = ps[0];
+      if (p.dataset.cont === undefined) {
+        // the target face may be dormant: bring its spread on screen first,
+        // or p.focus() on a display:none face never takes
+        const D2 = window.__dua;
+        const face = p.closest(".face");
+        const leafIdx = D2.book.leaves.findIndex((l) => l.front === face || l.back === face);
+        if (leafIdx >= 0) {
+          const faceIdx = 2 * leafIdx + (D2.book.leaves[leafIdx].front === face ? 0 : 1);
+          D2.book.gotoInstant(Math.ceil(faceIdx / 2));
+        }
+        p.focus();
+        const r = document.createRange();
+        const n = p.firstChild || p;
+        r.setStart(n.nodeType === 3 ? n : p, 0);
+        r.collapse(true);
+        const s = getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        return { ok: document.activeElement === p && s.isCollapsed,
+                 head: D.editor.paraText(p).slice(0, 20),
+                 prevTail: D.editor.paraText(lastPara).slice(-20) };
+      }
+      lastPara = ps[ps.length - 1];
+    }
+    return { ok: false };
+  })()`);
+  assert(parkedPageStart.ok, "caret parked at the start of the page-opening paragraph");
+  await cdp.key("Backspace");
+  await sleep(700);
+  await cdp.waitIdle();
+  const afterMerge = await cdp.eval(
+    `(() => { const e = window.__dua.state.entries.find(x => x.id === ${flowId});
+       return { paras: document.querySelectorAll('.entry[data-id="${flowId}"] p').length,
+                len: e.body.length }; })()`
+  );
+  const joinedBody = await cdp.eval(
+    `window.__dua.state.entries.find(x => x.id === ${flowId}).body`
+  );
+  // The exact byte layout of a cross-page merge is the paginator's business
+  // (the merged paragraph may legitimately re-split at a page turn); what must
+  // never happen again is the key going dead at a page boundary. So: the press
+  // acts, the words survive, and the session stays open.
+  assert(
+    parkedPageStart.ok &&
+      joinedBody.length !== beforeMerge.len &&
+      joinedBody.includes("gamma tail.") &&
+      joinedBody.includes(parkedPageStart.prevTail.slice(-12)),
+    `Backspace at a page start acts across the turn, words intact (${beforeMerge.len} → ${joinedBody.length} chars)`
+  );
+
+  // mid-text backspace inside a continuation paragraph deletes a letter
+  const midCheck = await cdp.eval(`(() => {
+    const D = window.__dua;
+    const ps = [...document.querySelectorAll('.entry[data-id="${flowId}"] p')];
+    const p = ps.find((x) => x.dataset.cont !== undefined && D.editor.paraText(x).length > 20);
+    if (!p) return null;
+    const face = p.closest(".face");
+    const leafIdx = D.book.leaves.findIndex((l) => l.front === face || l.back === face);
+    if (leafIdx >= 0) {
+      const faceIdx = 2 * leafIdx + (D.book.leaves[leafIdx].front === face ? 0 : 1);
+      D.book.gotoInstant(Math.ceil(faceIdx / 2));
+    }
+    p.focus();
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const n = walker.nextNode();
+    if (!n || n.length < 10) return null;
+    const r = document.createRange();
+    r.setStart(n, 5);
+    r.collapse(true);
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    return { text: D.editor.paraText(p), ok: document.activeElement === p };
+  })()`);
+  assert(midCheck !== null && midCheck.ok, "caret parked mid-word in a continuation paragraph");
+  await cdp.key("Backspace");
+  await sleep(300);
+  const midAfter = await cdp.eval(`(() => {
+    const D = window.__dua;
+    const ps = [...document.querySelectorAll('.entry[data-id="${flowId}"] p')];
+    const hit = ps.find((x) => x.dataset.cont !== undefined && D.editor.paraText(x).length > 0);
+    return hit ? { len: D.editor.paraText(hit).length, editing: D.state.editing !== null,
+                   all: ps.map((x) => D.editor.paraText(x)) } : null;
+  })()`);
+  const expectedMid = midCheck ? midCheck.text.slice(0, 4) + midCheck.text.slice(5) : null;
+  assert(
+    midAfter !== null && expectedMid !== null && midAfter.all.includes(expectedMid) && midAfter.editing,
+    "mid-word Backspace inside a continuation deletes exactly one letter"
+  );
+  await cdp.key("Escape");
+  await sleep(400);
+  await cdp.eval(`fetch('/api/entries/${flowId}', { method: 'DELETE' })`);
+  await cdp.eval(`(async () => {
+    const D = window.__dua;
+    D.state.entries = await (await fetch('/api/entries')).json();
+    D.rerender();
+  })()`);
+  await sleep(300);
 
   cdp.close();
   chrome.kill();

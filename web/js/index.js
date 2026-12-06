@@ -1,10 +1,10 @@
 // Scrollable index overlay + fast travel by page number.
 // Names are the separate `name` column (or title, or first words as fallback);
 // entry bodies are never touched here.
-import { state } from "./state.js?v=20261118c";
-import { mediaSrc } from "./layout.js?v=20261118c";
-import { book } from "./book.js?v=20261118c";
-import { editor } from "./editor.js?v=20261118c";
+import { state } from "./state.js?v=20261205a";
+import { mediaSrc } from "./layout.js?v=20261205a";
+import { book } from "./book.js?v=20261205a";
+import { editor } from "./editor.js?v=20261205a";
 
 const tab = document.getElementById("index-tab");
 const overlay = document.getElementById("index-overlay");
@@ -27,15 +27,15 @@ export function entryLabel(entry) {
   if (entry.name && entry.name.trim()) return entry.name.trim();
   if (entry.title && entry.title.trim()) return entry.title.trim();
   // a picture's file line is not words to read out: skip those sections
-  const words = (entry.body || "")
+  const sections = (entry.body || "")
     .split(/\n[ \t\u00a0]*\n/)
-    .filter((s) => !mediaSrc(s))
-    .join("\n\n")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 5)
-    .join(" ");
-  return words + "…";
+    .filter((s) => s.trim().length > 0);
+  const words = sections.filter((s) => !mediaSrc(s));
+  if (!words.length && sections.length) {
+    // an entry made only of pictures: name the count, not an empty label
+    return `${sections.length} pictures`;
+  }
+  return words.join("\n\n").trim().split(/\s+/).slice(0, 5).join(" ") + "…";
 }
 
 export const indexPanel = {
@@ -94,7 +94,7 @@ export const indexPanel = {
     if (book.open()) {
       while (book.busy) await new Promise((r) => setTimeout(r, 150));
     }
-    editor.enter(null);
+    editor.enter({ draft: true });
   },
 };
 

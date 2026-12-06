@@ -46,7 +46,7 @@ dua/
     js/state.js         entries store, dirty tracking, mode state machine
     js/layout.js        pagination engine (entries -> pages)
     js/book.js          leaf/spread model + turn animation + navigation
-    js/editor.js       edit mode: in-place contenteditable + icon rail
+    js/editor.js       book-level continuous editing: caret, Notes keys, merges, rail
     fonts/              vendored woff2 + fonts.css
   data/                 dua.db — tracked, and it IS the book: one file holding the
                         entries and, in a media table, their pictures
@@ -193,8 +193,13 @@ are rendered.
 
 ### Layout engine (`layout.js`)
 
-Entries are laid out *chapter-style*: every entry starts at the top of a fresh page.
-A too-long entry splits across pages.
+The book is read and edited as **one continuous note**: the text flows across pages
+wherever the column fills, and a page break is visual — never a wall for the editor
+(a paragraph that merely starts a new page still joins the one above on Backspace).
+Entries are laid out *chapter-style* — every entry starts at the top of a fresh page —
+which matters only when the author keeps several entries; the book's normal shape is
+one flowing entry, in which case the whole book is that note. A too-long entry splits
+across pages.
 
 Algorithm per entry: split the body into paragraphs (blank lines), then fill pages.
 Each paragraph is filled by the one routine that suits its kind, so nothing is ever
@@ -228,7 +233,7 @@ about pages.
 
 The author's words are devotional text: a save must reproduce them byte for byte, and
 an edit that only changes one line must not reflow, re-space or re-break anything else.
-Two rules keep that true, both guarded by tests:
+Three rules keep that true, all guarded by tests:
 
 1. **A page seam is not a paragraph break.** `editor.collect()` reads the faces back
    into body text. Where two faces continue one section (the `cont` marker above), the
@@ -241,17 +246,24 @@ Two rules keep that true, both guarded by tests:
    where `innerText` silently drops every hard line break. `paraText()` walks child
    nodes instead (text, `BR`, block elements) so a stanza on page nine survives the
    same as one on page one.
+3. **Save diffs against the server's words, not the edited memory.** Reflow keeps the
+   in-memory entries current while typing, so comparing a collected body against the
+   entry it came from would prove nothing and silently drop every edit. `save()`
+   compares each entry against the snapshot of the server's own words taken at enter:
+   changed entries are PUT, untouched ones are never sent, absorbed entries are
+   DELETEd after their absorber's PUT — a failed save can only ever duplicate, never
+   destroy.
 
 ### State machine (`state.js`)
 
 ```
-CLOSED ──open──▶ VIEW ──⌁ edit entry──▶ EDIT(entryId)
+CLOSED ──open──▶ VIEW ──⌁ pencil / dbl-click / `e`──▶ EDIT(book)
    ▲               ▲  ◀──⌁ save/cancel──┘
    └──close────────┘        EDIT(NEW draft) ◀──Index + / page seal + / `n`
 ```
 
 Any single mutation, then exactly one of save / cancel, before another. Drafts exist
-only in client memory; the first save POSTs.
+only in client memory; the first save POSTs, and an empty draft never does.
 
 ### Rendering & interaction (`book.js`, `editor.js`)
 
@@ -263,10 +275,26 @@ only in client memory; the first save POSTs.
    turns a leaf. A new entry is opened by the **+** button in the Index
    overlay's bottom bar, or by the faint seal on the blank final page — always at
    the end of the book.
-- Edit mode: the entry's faces gain `contenteditable`; a vertical icon rail fades in
-  at the page's bottom-outer corner: ✓ save · ✕ cancel · 🗑 delete (delete is
-  two-step: first click arms the icon, second click commits; any other action
-  disarms). Ctrl/Cmd+S saves. Esc cancels (reverts to last saved snapshot).
+- Edit mode is **book-level**: the whole book becomes one continuous editable flow —
+  every entry's paragraphs gain `contenteditable` at once, and the caret moves across
+  pages and entries like a Notes app. There are no per-entry boxes to be stuck in.
+  A vertical icon rail fades in on the page under the caret: ✓ save · ✕ cancel ·
+  🗑 delete (two-step: first click arms the icon, second click commits; delete removes
+  the entry the caret stands in). Ctrl/Cmd+S saves. Esc disarms whatever is armed,
+  else cancels (reverts to the snapshot taken at enter).
+- The Notes keys, book-wide: Enter breaks a paragraph at the caret; Backspace at a
+  paragraph start joins it to the one above; at an *entry* boundary the same press
+  merges the lower entry into the one above — a saved entry arms first (garnet), the
+  second press commits, and the save PUTs the merged words into one entry and
+  DELETEs the absorbed one. An empty draft made with + is discarded by Backspace at
+  its start, the way Notes drops an empty note. Deletes are decided **after the
+  browser has had its say**: a mid-word press is the browser's delete and is kept;
+  a press that changes nothing at a block edge — where a browser cannot reach across
+  — is the signal to apply the Notes behavior. Nothing guesses the caret's position
+  up front, so the key behaves the same on every browser.
+- Save diffs every entry against the words the **server** holds — remembered at enter,
+  not against the in-memory copies reflow keeps current while typing: an entry nobody
+  touched is never re-sent, so opening and saving a book rewrites nothing.
 - Pictures in edit mode are stones, not text: the `<img>` block is
   `contenteditable=false` and unmarked, so the caret flows around it. Two gestures
   remove one, both two-step: Backspace/Delete at the edge of the text beside it

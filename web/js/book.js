@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=20261118c";
-import { PAD, formatDay, mediaSrc, mediaAspect, noteMediaAspect } from "./layout.js?v=20261118c";
+import { state } from "./state.js?v=20261205a";
+import { PAD, formatDay, mediaSrc, mediaAspect, noteMediaAspect } from "./layout.js?v=20261205a";
 
 const TURN_MS = 780;
 
