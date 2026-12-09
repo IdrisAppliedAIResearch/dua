@@ -61,17 +61,28 @@ export const editor = {
 
     // Backspace/Delete: let the browser act first. If it changed the note, keep
     // that answer. If it changed nothing, the caret is at a block edge and the
-    // Notes behavior applies.
-    book.el.addEventListener("beforeinput", (ev) => {
+    // Notes behavior applies. `beforeinput` is not reliable on iOS Safari when
+    // there is no character to delete at the edge, so keydown is a second path;
+    // both defer until after the browser's default action.
+    const scheduleEdge = (back, ev) => {
       if (!this.active || ev.isComposing) return;
-      const back = ev.inputType === "deleteContentBackward";
-      const fwd = ev.inputType === "deleteContentForward";
-      if (!back && !fwd) return;
       let p = this.caretParagraph();
       if (!p && this.lastCaretP && this.lastCaretP.isConnected) p = this.lastCaretP;
       if (!p) return;
       const before = this.collectBody();
       setTimeout(() => this.afterDelete(back, p, before), 0);
+    };
+
+    book.el.addEventListener("beforeinput", (ev) => {
+      const back = ev.inputType === "deleteContentBackward";
+      const fwd = ev.inputType === "deleteContentForward";
+      if (!back && !fwd) return;
+      scheduleEdge(back, ev);
+    });
+
+    book.el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Backspace" && ev.key !== "Delete") return;
+      scheduleEdge(ev.key === "Backspace", ev);
     });
 
     // Clicking a picture arms it for removal; the delete key that follows
