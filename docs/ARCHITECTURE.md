@@ -14,7 +14,7 @@ code must not diverge from it without updating it.
    plus one labeled + button inside the Index bar. Default view mode shows zero UI chrome.
 3. **Icons, not words.** Nowhere in the book is a control labeled with text.
    The Index overlay is the one exception: its bottom bar labels **Go to page**
-   and ✕ beside the bare **+** (new entry).
+   and ✕ beside the bare **+** (write at the end of the note).
 4. **Two modes only.** `view` (clean, canonical) and `edit` (temporary, in-place).
    There is no third "management" surface — you edit the book itself.
 
@@ -43,13 +43,13 @@ dua/
     css/dua.css design system + book geometry + mode states
     js/main.js          boot: wires modules together
     js/api.js           fetch wrapper (only network code)
-    js/state.js         entries store, dirty tracking, mode state machine
-    js/layout.js        pagination engine (entries -> pages)
+    js/state.js         one-note store and mode state machine
+    js/layout.js        pagination engine (one note body -> pages)
     js/book.js          leaf/spread model + turn animation + navigation
-    js/editor.js       book-level continuous editing: caret, Notes keys, merges, rail
+    js/editor.js       note-level continuous editing: caret, Notes keys, rail
     fonts/              vendored woff2 + fonts.css
   data/                 dua.db — tracked, and it IS the book: one file holding the
-                        entries and, in a media table, their pictures
+                        note's words and, in a media table, its pictures
   tests/test_api.py     CRUD workflow tests (pytest)
   tests/test_media.py   picture storage + media-line round-trip tests (pytest)
   qa/shot.mjs           headless-Chrome screenshot tool (raw CDP)
@@ -61,16 +61,18 @@ dua/
 ## Data model
 
 Two tables in one file: the words as text, the pictures as bytes. The book of dua is
-a list of entries. Entries may be undated (e.g. the imported
-dua, which the author kept without dates); undated entries appear first, in
-insertion order, and show no date line on the page.
+**one note**. Its words live in one `entries` row; the client never treats rows as
+separate articles, pages, or boxes. Rows left over from older versions are folded
+into one body at boot, and the next save writes that body into the first row and
+removes the others. Date and title columns remain for compatibility but are not
+rendered on the page.
 
 ```sql
 entries(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  date TEXT,                     -- dua date YYYY-MM-DD, or NULL for undated
-  title TEXT NOT NULL DEFAULT '',-- what the page itself shows
-  name TEXT NOT NULL DEFAULT '', -- short index label (index only, never displayed on the page)
+  date TEXT,                     -- legacy datum, not rendered by the one-note book
+  title TEXT NOT NULL DEFAULT '',-- legacy metadata, not rendered
+  name TEXT NOT NULL DEFAULT '', -- legacy short label, not rendered
   body TEXT NOT NULL,            -- plain text; paragraphs separated by \n\n
   created_at TEXT NOT NULL,      -- ISO-8601 UTC
   updated_at TEXT NOT NULL       -- ISO-8601 UTC
@@ -149,8 +151,8 @@ python -c "import sqlite3; print(sqlite3.connect('data/dua.db').execute('pragma 
 
 Validation: `date`, if present, must parse as `YYYY-MM-DD`; on POST a missing/`null`
 date makes the entry undated (on PUT, omitting `date` keeps the stored one);
-`body` must be non-empty (drafts live
-only client-side and never reach the server until saved); `title` optional.
+`body` must be non-empty; the client never saves an empty note, so empty
+client-side state never reaches the server as a row.
 Errors: 422 invalid payload, 404 unknown id. Last-write-wins on conflict (single user).
 
 `store.py` is a plain class with WAL mode and a short busy timeout; `app.py` owns the
@@ -193,17 +195,10 @@ are rendered.
 
 ### Layout engine (`layout.js`)
 
-The book is read and edited as **one continuous note**: the text flows across pages
+The book is read and edited as **one continuous note**: the body flows across pages
 wherever the column fills, and a page break is visual — never a wall for the editor
-(a paragraph that merely starts a new page still joins the one above on Backspace).
-Entries are laid out *chapter-style* — every entry starts at the top of a fresh page —
-which matters only when the author keeps several entries; the book's normal shape is
-one flowing entry, in which case the whole book is that note. A too-long entry splits
-across pages.
-
-Algorithm per entry: split the body into paragraphs (blank lines), then fill pages.
-Each paragraph is filled by the one routine that suits its kind, so nothing is ever
-split in a way that mangles it:
+(a paragraph that starts a new page still joins the one above on Backspace). There is
+no chapter-style entry layout; one body is split into paragraphs once, then filled.
 
 | Paragraph | Routine | Split rule |
 |---|---|---|
@@ -213,88 +208,90 @@ split in a way that mangles it:
 
 Heights are measured, not estimated: `blockHeight()` renders into the offscreen
 `#measure` with identical typography and asks for its height. Output is an ordered
-array of page descriptors `{ entryId, entry, paras[], header, cont }` consumed by
-`book.js`; `header` marks the descriptor that carries the date/title line, and **`cont`
-is the seam marker** — one space when a prose section was cut mid-sentence, one newline
-when a stanza was cut mid-stanza, empty when this page simply starts a new section.
-`cont` is what lets the editor tell "this page starts a new paragraph" apart from "this
-page continues the paragraph above", which is a distinction the *stored text* has to
-survive.
+array of page descriptors `{ paras[], cont }` consumed by `book.js`; **`cont` is the
+seam marker** — one space when a prose section was cut mid-sentence, one newline when
+a stanza was cut mid-stanza, absent when this page starts a new section. `cont` is
+what lets the editor tell "this page starts a new paragraph" apart from "this page
+continues the paragraph above", which is a distinction the *stored text* has to
+survive. The empty book is not a page of empty words; it renders the faint seal.
 
-Re-layout triggers: entry mutations, window resize (debounced), font load, and — for
+Re-layout triggers: body mutations, window resize (debounced), font load, and — for
 pictures — the arrival of a real `naturalWidth/naturalHeight` (the aspect-ratio cache
 bumps an `aspectEpoch`, debounced re-paginate), because a picture's height is not
 knowable before it loads. Layout is memoized per `colW x colH x aspectEpoch` and
-validated per entry by `layoutSignature(entry)` (body, date, title).
-Folios and pagination are pure functions of the entry list — the server never knows
+validated by the body signature.
+Folios and pagination are pure functions of the one body — the server never knows
 about pages.
 
 ### The body is invariant
 
-The author's words are devotional text: a save must reproduce them byte for byte, and
-an edit that only changes one line must not reflow, re-space or re-break anything else.
+The author's words are devotional text: a save must keep them **word for word**, and
+an edit that only changes one line must not rewrite words or turn another page seam
+into a paragraph break. Paragraph-edge whitespace is normalized by the editor so an
+empty tail can be dropped, but the words themselves are never reformatted.
 Three rules keep that true, all guarded by tests:
 
-1. **A page seam is not a paragraph break.** `editor.collect()` reads the faces back
-   into body text. Where two faces continue one section (the `cont` marker above), the
-   separator is restored from `data-cont` (space or newline), *not* from the blank line
-   that visually separates paragraphs — otherwise merely opening and saving a long
-   entry would weld or split sections at wherever the last window size happened to cut.
-   Guarded by `qa/workflow.mjs` ("opening and saving an entry leaves its text
-   byte-identical").
+1. **A page seam is not a paragraph break.** `editor.collectBody()` reads the faces
+   back into body text. Where two faces continue one section (the `cont` marker above),
+   the separator is restored from `data-cont` (space or newline), *not* from the blank
+   line that visually separates paragraphs — otherwise merely opening and saving a long
+   note would weld or split sections at wherever the last window size happened to cut.
+   Guarded by `qa/workflow.mjs` (the page seams restore the author's text).
 2. **Never use `innerText` to read a page back.** Off-screen faces are `display:none`,
    where `innerText` silently drops every hard line break. `paraText()` walks child
    nodes instead (text, `BR`, block elements) so a stanza on page nine survives the
    same as one on page one.
-3. **Save diffs against the server's words, not the edited memory.** Reflow keeps the
-   in-memory entries current while typing, so comparing a collected body against the
-   entry it came from would prove nothing and silently drop every edit. `save()`
-   compares each entry against the snapshot of the server's own words taken at enter:
-   changed entries are PUT, untouched ones are never sent, absorbed entries are
-   DELETEd after their absorber's PUT — a failed save can only ever duplicate, never
-   destroy.
+3. **Save writes the one body, from the words on the page.** Reflow keeps the in-memory
+   body current while typing, so the save collects the faces and writes the result to
+   the note's one row (POST when new, PUT when it exists). Any legacy extra rows are
+   removed after that write. An empty result never writes; it restores the snapshot
+   taken at enter. A failed save leaves the edit open and marks the book offline, so a
+   retry is possible; it never silently destroys the words already on the page.
 
 ### State machine (`state.js`)
 
 ```
-CLOSED ──open──▶ VIEW ──⌁ pencil / dbl-click / `e`──▶ EDIT(book)
+CLOSED ──open──▶ VIEW ──⌁ pencil / dbl-click / `e`──▶ EDIT(note)
    ▲               ▲  ◀──⌁ save/cancel──┘
-   └──close────────┘        EDIT(NEW draft) ◀──Index + / page seal + / `n`
+   └──close────────┘
+          └── Index + / page seal + / `n` ──▶ EDIT(note) at its end
 ```
 
-Any single mutation, then exactly one of save / cancel, before another. Drafts exist
-only in client memory; the first save POSTs, and an empty draft never does.
+Any single mutation, then exactly one of save / cancel, before another. There is no
+separate draft object: `+` and `n` open the same note at its end. An empty note or an
+empty tail is never saved; it is discarded like an empty Notes note.
 
 ### Rendering & interaction (`book.js`, `editor.js`)
 
-- DOM built per spread from the full entry list (a book of years stays in the low
-  hundreds of faces; no windowing needed). Turn animation rotates whole leaf elements.
-- View mode: double-click an entry → EDIT that entry. Hover reveals a faint margin
-  pencil beside the entry (click = same as double-click). Hovering the outer page
-  corner lifts a subtle curl; clicking the corner (or right/left half, arrow keys)
-   turns a leaf. A new entry is opened by the **+** button in the Index
-   overlay's bottom bar, or by the faint seal on the blank final page — always at
-   the end of the book.
-- Edit mode is **book-level**: the whole book becomes one continuous editable flow —
-  every entry's paragraphs gain `contenteditable` at once, and the caret moves across
-  pages and entries like a Notes app. There are no per-entry boxes to be stuck in.
-  A vertical icon rail fades in on the page under the caret: ✓ save · ✕ cancel ·
+- DOM built per spread from the pages computed for the one body (a book of years
+  stays in the low hundreds of faces; no windowing needed). Turn animation rotates
+  whole leaf elements.
+- View mode: double-click any page's text → EDIT the note at that page. Hover reveals
+  a faint margin pencil beside the page (click = same as double-click). Hovering the
+  outer page corner lifts a subtle curl; clicking the corner (or right/left half,
+  arrow keys) turns a leaf. Write at the end via the **+** button in the Index
+  overlay's bottom bar, or the faint seal on the blank final page — always at the
+  end of the same note.
+- Edit mode is **note-level**: the whole note becomes one continuous editable flow —
+  every paragraph on every page gains `contenteditable` at once, and the caret moves
+  across pages like a Notes app. There are no per-entry boxes and no paragraph boxes.
+  A vertical icon rail fades in on the page under the caret (bottom on desktop; top
+  on phones where the keyboard covers the page bottom): ✓ save · ✕ cancel ·
   🗑 delete (two-step: first click arms the icon, second click commits; delete removes
-  the entry the caret stands in). Ctrl/Cmd+S saves. Esc disarms whatever is armed,
-  else cancels (reverts to the snapshot taken at enter).
+  the whole note, leaving the book empty). Ctrl/Cmd+S saves. Esc disarms whatever is
+  armed, else cancels (reverts to the snapshot taken at enter).
 - The Notes keys, book-wide: Enter breaks a paragraph at the caret; Backspace at a
-  paragraph start joins it to the one above; at an *entry* boundary the same press
-  merges the lower entry into the one above — a saved entry arms first (garnet), the
-  second press commits, and the save PUTs the merged words into one entry and
-  DELETEs the absorbed one. An empty draft made with + is discarded by Backspace at
-  its start, the way Notes drops an empty note. Deletes are decided **after the
-  browser has had its say**: a mid-word press is the browser's delete and is kept;
-  a press that changes nothing at a block edge — where a browser cannot reach across
-  — is the signal to apply the Notes behavior. Nothing guesses the caret's position
-  up front, so the key behaves the same on every browser.
-- Save diffs every entry against the words the **server** holds — remembered at enter,
-  not against the in-memory copies reflow keeps current while typing: an entry nobody
-  touched is never re-sent, so opening and saving a book rewrites nothing.
+  paragraph start joins it to the one above — across pages as readily as within one,
+  because the page break is visual. An empty tail or an empty note is discarded by
+  Backspace at its start, the way Notes drops an empty note. Deletes are decided
+  **after the browser has had its say**: a mid-word press is the browser's delete and
+  is kept; a press that changes nothing at a block edge — where a browser cannot reach
+  across — is the signal to apply the Notes behavior. Nothing guesses the caret's
+  position up front, so the key behaves the same on every browser.
+- Save collects the pages into the one body and writes it to the note's row (POST
+  when new, PUT when it exists); legacy extra rows are removed after the write. An
+  empty result restores the snapshot and writes nothing. A failed save leaves the
+  edit open and marks the book offline; retrying writes again.
 - Pictures in edit mode are stones, not text: the `<img>` block is
   `contenteditable=false` and unmarked, so the caret flows around it. Two gestures
   remove one, both two-step: Backspace/Delete at the edge of the text beside it
@@ -310,7 +307,7 @@ only in client memory; the first save POSTs, and an empty draft never does.
   the reference stays visible and editable rather than showing a broken-image glyph.
 - Keyboard: `→`/`Space`/`PgDn` next · `←`/`PgUp` prev · `Home` close (to cover,
   from first spread) · `End` last page · `Enter`/`Space` on cover opens · `e` edit
-  entry under caret region · `n` new entry.
+  the note at the current page · `n` write at the end.
 
 ### Permanence & failure
 

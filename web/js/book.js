@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=20261205a";
-import { PAD, formatDay, mediaSrc, mediaAspect, noteMediaAspect } from "./layout.js?v=20261205a";
+import { state } from "./state.js?v=20261208a";
+import { PAD, mediaSrc, mediaAspect, noteMediaAspect } from "./layout.js?v=20261208a";
 
 const TURN_MS = 780;
 
@@ -42,8 +42,6 @@ export const book = {
   single: false,
   busyUntil: 0,
 
-  // time-based so a Safari timer paused by backgrounding can never wedge the
-  // book in a "busy" state forever
   get busy() {
     return Date.now() < this.busyUntil;
   },
@@ -56,10 +54,7 @@ export const book = {
   geom() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    // one page at a time on every screen (user request 2026-11-11): the book
-    // is read on the phone, and a two-page spread squeezes two columns of
-    // text into a phone width. If spread mode is ever wanted again, this flag
-    // and the one-page CSS block in dua.css must flip together.
+    // one page at a time on every screen: the book is read on the phone
     const single = true;
     let pageW;
     if (single) pageW = Math.min(vw * 0.9, (vh * 0.84) / 1.45);
@@ -80,22 +75,22 @@ export const book = {
 
   build(pages, geom) {
     this.single = geom.single;
-    if (!pages.length) pages = [{ invitation: true, paras: [] }];
+    if (!pages.length) {
+      // In view mode an empty book shows the invitation; in edit mode it is a
+      // blank page with one editable paragraph (the editor adds that paragraph).
+      pages = [{ invitation: !state.editing, paras: [] }];
+    }
 
     const faces = [{ kind: "cover" }];
     let num = 0;
     if (geom.single) {
-      // one page per leaf-front: each turn advances exactly one page number;
-      // leaf backs are blank pads (the phone viewport only ever shows fronts)
       faces.push({ kind: "pad" });
-      // invitation faces carry no folio number, same as in spread mode
       for (const p of pages)
         faces.push({ kind: "page", page: p, num: p.invitation ? null : ++num }, { kind: "pad" });
       this.max = faces.length / 2 - 1;
     } else {
       faces.push({ kind: "endpaper" });
       for (const p of pages) faces.push({ kind: "page", page: p, num: p.invitation ? null : ++num });
-      if (faces.length % 2) faces.push({ kind: "pad" });
       this.max = faces.length / 2;
     }
     this.faces = faces;
@@ -153,52 +148,31 @@ export const book = {
       el.append(inv);
       return el;
     }
+
     // pencil lives on the face, not inside .page-body (which clips overflow)
     const pen = document.createElement("button");
     pen.className = "pencil";
-    pen.dataset.id = p.entryId;
     pen.setAttribute("aria-label", "edit");
     pen.innerHTML = PENCIL;
     el.append(pen);
+
     const body = document.createElement("div");
     body.className = "page-body";
-    const art = document.createElement("article");
-    art.className = "entry";
-    art.dataset.id = p.entryId;
-    if (p.header) {
-      if (p.entry.date) {
-        const d = document.createElement("h2");
-        d.className = "e-date";
-        d.dataset.role = "date";
-        d.textContent = formatDay(p.entry.date);
-        art.append(d);
-      }
-      if (p.entry.title) {
-        const t = document.createElement("h3");
-        t.className = "e-title";
-        t.dataset.role = "title";
-        t.textContent = p.entry.title;
-        art.append(t);
-      }
-    }
-    p.paras.forEach((para, i) => {
+    for (let i = 0; i < p.paras.length; i++) {
+      const para = p.paras[i];
       const src = mediaSrc(para);
       if (src) {
-        art.append(mediaEl(src));
-        return;
+        body.append(mediaEl(src));
+        continue;
       }
       const el2 = document.createElement("p");
-      // the first paragraph of a page can be the tail of a section that broke
-      // across the turn: carry the seam so the editor writes the text back
-      // joined as it is stored instead of with a new blank line
       if (i === 0 && p.cont) el2.dataset.cont = p.cont;
       para.split("\n").forEach((line, j) => {
-        if (j) el2.append(document.createElement("br")); // author's hard break
+        if (j) el2.append(document.createElement("br"));
         el2.append(document.createTextNode(line));
       });
-      art.append(el2);
-    });
-    body.append(art);
+      body.append(el2);
+    }
     el.append(body);
     if (face.num != null) {
       const f = document.createElement("span");
@@ -216,8 +190,6 @@ export const book = {
       const flipped = j < s;
       const el = this.leaves[j].el;
       el.classList.toggle("flipped", flipped);
-      // iOS jetsam-kills Safari when many 3D-transformed layers exist offscreen
-      // (WebKit bug 279637). Only the current left/right leaves are renderable.
       el.classList.toggle("dormant", j < s - 1 || j > s);
       el.style.zIndex = flipped ? j + 1 : 2 * L - j;
     }
@@ -264,14 +236,6 @@ export const book = {
     this.el.classList.remove("instant");
   },
 
-  faceIndexWithEntry(id) {
-    for (let i = 0; i < this.faces.length; i++) {
-      const f = this.faces[i];
-      if (f.kind === "page" && f.page.entryId === id) return i;
-    }
-    return -1;
-  },
-
   faceIndexByPage(num) {
     for (let i = 0; i < this.faces.length; i++) {
       const f = this.faces[i];
@@ -286,23 +250,8 @@ export const book = {
     return m;
   },
 
-  gotoEntry(id) {
-    const i = this.faceIndexWithEntry(id);
-    if (i < 0) return;
-    const s = Math.ceil(i / 2);
-    const delta = s - state.spread;
-    if (delta === 0) return;
-    if (Math.abs(delta) === 1 && !this.busy) this.turn(delta);
-    else this.gotoInstant(s);
-  },
-
-  entriesOnSpread() {
-    const s = state.spread;
-    const ids = [];
-    for (const i of [2 * s - 1, 2 * s]) {
-      const f = this.faces[i];
-      if (f && f.kind === "page" && f.page.entryId != null) ids.push(f.page.entryId);
-    }
-    return ids;
+  pageIndexOfFace(i) {
+    const f = this.faces[i];
+    return f && f.kind === "page" ? f.num : null;
   },
 };

@@ -1,10 +1,10 @@
 // Scrollable index overlay + fast travel by page number.
-// Names are the separate `name` column (or title, or first words as fallback);
-// entry bodies are never touched here.
-import { state } from "./state.js?v=20261205a";
-import { mediaSrc } from "./layout.js?v=20261205a";
-import { book } from "./book.js?v=20261205a";
-import { editor } from "./editor.js?v=20261205a";
+// The book is one note, so the index has one row: the note's first words and
+// the page range it occupies.
+import { state } from "./state.js?v=20261208a";
+import { mediaSrc } from "./layout.js?v=20261208a";
+import { book } from "./book.js?v=20261208a";
+import { editor } from "./editor.js?v=20261208a";
 
 const tab = document.getElementById("index-tab");
 const overlay = document.getElementById("index-overlay");
@@ -15,27 +15,19 @@ const newBtn = document.getElementById("index-new");
 const closeBtn = document.getElementById("index-close");
 const scrollEl = document.getElementById("index-scroll");
 
-// a flick of the list followed by a stray touch must not count as choosing
-// an entry — that is how users get "glitched" to the bottom of the book
 let lastScroll = 0;
 scrollEl.addEventListener("scroll", () => {
   lastScroll = Date.now();
 });
 const justScrolled = () => Date.now() - lastScroll < 350;
 
-export function entryLabel(entry) {
-  if (entry.name && entry.name.trim()) return entry.name.trim();
-  if (entry.title && entry.title.trim()) return entry.title.trim();
-  // a picture's file line is not words to read out: skip those sections
-  const sections = (entry.body || "")
+export function noteLabel(body) {
+  const sections = (body || "")
     .split(/\n[ \t\u00a0]*\n/)
     .filter((s) => s.trim().length > 0);
   const words = sections.filter((s) => !mediaSrc(s));
-  if (!words.length && sections.length) {
-    // an entry made only of pictures: name the count, not an empty label
-    return `${sections.length} pictures`;
-  }
-  return words.join("\n\n").trim().split(/\s+/).slice(0, 5).join(" ") + "…";
+  if (!words.length) return sections.length ? `${sections.length} pictures` : "Empty note";
+  return words.join("\n\n").trim().split(/\s+/).slice(0, 6).join(" ") + "…";
 }
 
 export const indexPanel = {
@@ -57,44 +49,40 @@ export const indexPanel = {
   },
   render() {
     list.textContent = "";
-    for (const entry of state.entries) {
-      if (entry.draft) continue;
-      const i = book.faceIndexWithEntry(entry.id);
-      if (i < 0) continue;
-      const li = document.createElement("li");
-      const name = document.createElement("span");
-      name.className = "idx-name";
-      name.textContent = entryLabel(entry);
-      const page = document.createElement("span");
-      page.className = "idx-page";
-      page.textContent = book.faces[i].num;
-      li.append(name, page);
-      li.addEventListener("click", () => {
-        if (justScrolled()) return;
-        this.jumpToFace(i);
-      });
-      list.append(li);
-    }
+    if (!state.note.body.trim()) return;
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "idx-name";
+    name.textContent = noteLabel(state.note.body);
+    const page = document.createElement("span");
+    page.className = "idx-page";
+    page.textContent = book.maxPage() > 1 ? `1–${book.maxPage()}` : "1";
+    li.append(name, page);
+    li.addEventListener("click", () => {
+      if (justScrolled()) return;
+      this.jumpToPage(1);
+    });
+    list.append(li);
   },
-  jumpToFace(i) {
+  jumpToPage(num) {
+    const i = book.faceIndexByPage(num);
+    if (i < 0) return;
     book.gotoInstant(Math.ceil(i / 2));
     this.hide();
   },
   go() {
-    // strict travel: only a bare page number counts; "12x" or "-3" is ignored
+    // strict travel: only a bare page number counts
     if (!/^\d+$/.test(pageInput.value.trim())) return;
     const n = parseInt(pageInput.value, 10);
     if (n < 1) return;
-    const i = book.faceIndexByPage(Math.min(n, book.maxPage()));
-    if (i < 0) return;
-    this.jumpToFace(i);
+    this.jumpToPage(Math.min(n, book.maxPage()));
   },
-  async newEntry() {
+  async writeAtEnd() {
     this.hide();
     if (book.open()) {
       while (book.busy) await new Promise((r) => setTimeout(r, 150));
     }
-    editor.enter({ draft: true });
+    editor.enter({ append: true });
   },
 };
 
@@ -104,7 +92,7 @@ tab.addEventListener("click", (e) => {
 });
 closeBtn.addEventListener("click", () => indexPanel.hide());
 goBtn.addEventListener("click", () => indexPanel.go());
-newBtn.addEventListener("click", () => indexPanel.newEntry());
+newBtn.addEventListener("click", () => indexPanel.writeAtEnd());
 pageInput.addEventListener("keydown", (e) => {
   e.stopPropagation();
   if (e.key === "Enter") indexPanel.go();

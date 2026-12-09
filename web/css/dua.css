@@ -360,11 +360,11 @@ body {
 /* edit mode: the picture is not text, so it is not outlined like one; a
    pointing hand is the whole affordance that clicking it arms the removal, and
    the two-step is then shown in the same language as the entry trash */
-.entry.editing .e-media img {
+.book .face.editing-page .e-media img {
   cursor: pointer;
 }
 
-.entry.editing .e-media.armed img {
+.book .face.editing-page .e-media.armed img {
   border-color: var(--danger);
   box-shadow: 0 0 0 1px var(--danger), 0 1px 4px rgba(36, 42, 33, 0.16);
   opacity: 0.6;
@@ -447,37 +447,28 @@ body {
 
 /* ---------- edit mode ---------- */
 
-.entry.editing .e-date,
-.entry.editing .e-title,
-.entry.editing p {
+/* the edited page reads as one continuous sheet: no paragraph gets a box,
+   and the caret itself is the only focus mark. */
+.book .face.editing-page p {
   outline: none;
   background-color: transparent;
   border-radius: 3px;
   transition: background-color 0.25s;
 }
 
-/* the edited page reads as one continuous text: only the paragraph actually
-   holding the caret is faintly tinted, not a stack of tinted islands */
-.entry.editing .e-date:focus,
-.entry.editing .e-title:focus,
-.entry.editing p:focus {
-  background-color: rgba(30, 92, 64, 0.05);
-}
-
 /* a deliberate empty line (two Enters) needs a clickable, typable height */
-.entry.editing p:empty {
+.book .face.editing-page p:empty {
   min-height: 1.62em;
 }
 
-/* an armed entry-boundary merge: the paragraph that would be merged away takes
-   the same garnet the pictures and the trash use — first press arms, second
-   commits, anything else disarms */
-.entry.editing p.armed:not(.e-media) {
+/* an armed picture takes the same garnet as the trash: first press arms,
+   second commits, anything else disarms */
+.book .face.editing-page p.armed:not(.e-media) {
   background-color: rgba(140, 46, 46, 0.07);
   box-shadow: 0 0 0 1px rgba(140, 46, 46, 0.45);
 }
 
-.entry.editing p { text-align: left; hyphens: none; }
+.book .face.editing-page p { text-align: left; hyphens: none; }
 
 .book .face.editing-page { background-color: var(--paper-edit); }
 
