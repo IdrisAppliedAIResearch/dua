@@ -229,6 +229,10 @@ try {
     await cdp.eval("document.querySelectorAll('.page-body p[contenteditable]').length >= 1"),
     "whole note becomes editable"
   );
+  assert(
+    typeof (await cdp.eval("window.__dua.editor.caretOffset()")) === "number",
+    "caret offset is a number"
+  );
 
   // Notes Enter at the end of the note: split the last paragraph, leaving a
   // real blank line at the tail that Backspace can remove.

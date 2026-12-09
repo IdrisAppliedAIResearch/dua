@@ -214,7 +214,7 @@ export const editor = {
 
     let acc = 0;
     for (let i = 1; i <= idx; i++) {
-      acc += this.paraText(paras[i - 1]).length + this.sepBefore(paras[i]);
+      acc += this.paraText(paras[i - 1]).length + this.sepBefore(paras[i]).length;
     }
     let local = 0;
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -236,7 +236,7 @@ export const editor = {
     let acc = 0;
     for (let i = 0; i < paras.length; i++) {
       const p = paras[i];
-      if (i > 0) acc += this.sepBefore(p);
+      if (i > 0) acc += this.sepBefore(p).length;
       const len = this.paraText(p);
       if (globalOffset <= acc + len) {
         let target = p;
@@ -440,7 +440,7 @@ export const editor = {
     const at = paras.indexOf(mediaEl);
     const shift =
       this.paraText(mediaEl).length +
-      (at + 1 < paras.length ? this.sepBefore(paras[at + 1]) : this.sepBefore(mediaEl));
+      (at + 1 < paras.length ? this.sepBefore(paras[at + 1]).length : this.sepBefore(mediaEl).length);
     mediaEl.remove();
     state.note.body = this.collectBody();
     this.unmarkDom();
