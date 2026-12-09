@@ -6,12 +6,14 @@ gold rules, no toolbars, no labels — the book is the interface.
 <p align="center">
   <img src="docs/images/dua-title-page.jpg" width="340" alt="The book closed: a deep-emerald cover with a gold double rule, DUA lettered in gold small capitals above دعاء and a small gold rosette." />
   &nbsp;
+  <img src="docs/images/dua-page-text.jpg" width="340" alt="One page of the words: duʿās in dark serif on cream paper, flowing across the leaf with their folio number at the foot." />
+  &nbsp;
   <img src="docs/images/dua-page-al-fatiha.jpg" width="340" alt="One page of the book: a photograph of Sūrah Al-Fātiḥah, framed in blue and gold floral illumination, laid into cream paper with its folio number at the foot." />
 </p>
 
 <p align="center">
-  <sub>The book closed, and folio 31 — a picture lives on its own page,</sub>
-  <sub>inside the same database as the words.</sub>
+  <sub>The book closed, its words flowing page to page, and folio 31 —</sub>
+  <sub>a picture lives on its own page, inside the same database as the words.</sub>
 </p>
 
 ## First-time setup
